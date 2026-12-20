@@ -95,13 +95,13 @@
 
 .EMP_xgb_analysis <- function(obj,seed=123,estimate_group,learning_rate=0.3,nrounds=50,objective=NULL,...) {
   assay_data <- row_data <- coldata <- tran_data <- xgb_model <- feature_importance <- primary <- feature <- NULL
-  Feature <- Gain <- Cover <- Frequency <-  Importance <- xgb_Gain <- xgb_Cover <- xgb_Frequency <- xgb_Importance <- nthread <- NULL
+  Feature <- Gain <- Cover <- Frequency <-  Importance <- xgb_Gain <- xgb_Cover <- xgb_Frequency <- xgb_Importance <- nthreads <- NULL
   assay_data <- assay(obj) %>% t() %>% as.data.frame() %>% tibble::rownames_to_column('primary')
   row_data <- obj %>% .get.row_info.EMPT() %>% dplyr::select(1:2)
 
   coldata <- obj %>% .get.mapping.EMPT() %>%
       dplyr::select(primary,{{estimate_group}})
-  nthread <- parallel::detectCores() - 1
+  nthreads <- parallel::detectCores() - 1
 
   #traindata <- xgb.DMatrix(data = as.matrix(assay_data),label= coldata)
   traindata <- dplyr::left_join(assay_data,coldata,by='primary') |>
@@ -112,7 +112,7 @@
   xbg_model <- xgboost(x=traindata[-1],y= traindata[[estimate_group]],
                        #max.depth = max.depth, 
                        learning_rate = learning_rate, 
-                       nthread = nthread, 
+                       nthreads = nthreads, 
                        nrounds = nrounds, 
                        objective = objective,...)
 

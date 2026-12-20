@@ -34,7 +34,6 @@
 #' @rdname EMP_barplot
 #' @import ggplot2
 #' @importFrom ggiraph geom_point_interactive
-#' @importFrom ggpubr stat_pvalue_manual
 #' @importFrom ggbreak scale_y_break
 #' @importFrom ggiraph geom_jitter_interactive
 #' @export
@@ -291,7 +290,7 @@ EMP_barplot <- function (obj,method = 'wilcox.test',
         theme(axis.text.x =element_text(angle = 45, hjust = 1,size = 10)) +
         eval(parse(text = paste0(mytheme))) ) |> suppressWarnings()
 
-      data_plot[['pic']] <- data_plot[['pic']] + stat_pvalue_manual(stat.test, inherit.aes = F,
+      data_plot[['pic']] <- data_plot[['pic']] + ggpubr::stat_pvalue_manual(stat.test, inherit.aes = F,
                                   label = label,step.increase=step.increase,tip.length=tip.length,...)  
       if (facet == FALSE & n_ID > 1) {
         data_plot[['pic']] <- data_plot[['pic']] + facet_null() + xlab(label = NULL)
@@ -368,7 +367,7 @@ EMP_barplot <- function (obj,method = 'wilcox.test',
         data_plot[['pic']] <- data_plot[['pic']] + ggbreak::scale_y_break(breaks = y_break)
       }  
 
-      data_plot[['pic']] <- data_plot[['pic']] + stat_pvalue_manual(stat.test, inherit.aes = F,
+      data_plot[['pic']] <- data_plot[['pic']] + ggpubr::stat_pvalue_manual(stat.test, inherit.aes = F,
                                   label = label,step.increase=step.increase,tip.length=tip.length,...)  
 
    }

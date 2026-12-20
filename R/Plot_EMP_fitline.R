@@ -1,12 +1,67 @@
+# Muffle only the known dependency notice and the computed-label listing.
+# Keep regression warnings, errors and other messages visible.
+# The handler is scoped to EMP's plot construction and display.
+.EMP_fitline_quiet <- function(expr) {
+  withCallingHandlers(
+    expr,
+    message = function(cnd) {
+      msg <- conditionMessage(cnd)
+      if ((inherits(cnd, "packageStartupMessage") &&
+           startsWith(msg, "Registered S3 methods overwritten by 'ggpp':")) ||
+          grepl("^'stat_poly_eq' available (labels|variables) \\([0-9]+ rows?\\):",
+                msg)) {
+        tryInvokeRestart("muffleMessage")
+      }
+    }
+  )
+}
+
+# Convert simple first-degree polynomials (with an intercept) to y ~ x.
+# This preserves fitted values and permits ggpmisc to print the equation.
+# Other formulas, including higher degrees and custom polynomial bases,
+# retain the caller's specification.
+.EMP_fitline_formula <- function(formula) {
+  if (!inherits(formula, "formula") || length(formula) != 3L ||
+      !identical(formula[[2L]], quote(y))) return(formula)
+
+  rhs <- formula[[3L]]
+  if (!is.call(rhs) ||
+      !(identical(rhs[[1L]], quote(poly)) ||
+        identical(rhs[[1L]], quote(stats::poly)))) return(formula)
+
+  args <- tryCatch(
+    as.list(match.call(stats::poly, rhs, expand.dots = FALSE))[-1L],
+    error = function(e) NULL
+  )
+  if (is.null(args) || !identical(args$x, quote(x)) ||
+      any(!names(args) %in% c("x", "degree", "...", "raw"))) return(formula)
+  if ("raw" %in% names(args) &&
+      !identical(args$raw, TRUE) && !identical(args$raw, FALSE)) return(formula)
+
+  dots <- as.list(args[["..."]])
+  degree <- args$degree
+  if (length(dots)) {
+    if (length(dots) != 1L || !is.null(degree) ||
+        !is.null(names(dots))) return(formula)
+    degree <- dots[[1L]]
+  }
+  if (is.null(degree)) degree <- 1
+  if (!is.numeric(degree) || length(degree) != 1L ||
+      is.na(degree) || degree != 1) return(formula)
+
+  formula[[3L]] <- quote(x)
+  formula
+}
 
 #' @import ggplot2
 #' @importFrom ggplot2 geom_smooth
-.EMP_fitline_plot_default.EMPT <- function(EMPT,var_select,formula = y~poly(x,1,raw = FALSE),se=FALSE,eq_size=3,show='pic',estimate_group=NULL,palette=NULL,mytheme='theme()',html_width = 5, html_height = 5,...){
+.EMP_fitline_plot_default.EMPT <- function(EMPT,var_select,formula = y ~ x,se=FALSE,eq_size=3,show='pic',estimate_group=NULL,palette=NULL,mytheme='theme()',html_width = 5, html_height = 5,...){
   
   rlang::check_installed(c('BiocManager'), reason = 'for EMP_fitline_plot().', action = install.packages) 
   rlang::check_installed(c('ggpmisc'), reason = 'for EMP_fitline_plot().', action = BiocManager::install)     
   
-  library('ggplot2')
+
+  formula <- .EMP_fitline_formula(formula)
 
   primary <- eq.label <- rr.label <- adj.rr.label <-p.value.label <- NULL
 
@@ -32,7 +87,7 @@
     data <- data %>% dplyr::filter(dplyr::if_all(dplyr::all_of(var_select), ~ !is.na(.)))
 
     data_plot[['pic']] <- ggplot(data=data,aes(x=!!sym(var_select[1]),y=!!sym(var_select[2]))) +
-        ggpmisc::stat_poly_line(formula =formula,colour='red',se=se)+
+        ggplot2::geom_smooth(method = 'lm', formula = formula, colour = 'red', se = se)+
         ggiraph::geom_jitter_interactive(aes(tooltip = paste0(primary,'\n','x: ',!!sym(var_select[1]),'\n','y: ',!!sym(var_select[2]))),
                                          position = position_jitter(height = .00000001))+
         theme_bw() +  
@@ -61,7 +116,7 @@
     data <- data %>% dplyr::filter(dplyr::if_all(dplyr::all_of(c(var_select,estimate_group)), ~ !is.na(.)))
 
     data_plot[['pic']]  <- ggplot(data=data,aes(x=!!sym(var_select[1]),y=!!sym(var_select[2]),colour = !!sym(estimate_group)))+
-      ggpmisc::stat_poly_line(formula = formula,se=se)+  
+      ggplot2::geom_smooth(method = 'lm', formula = formula, se = se)+  
       ggiraph::geom_jitter_interactive(aes(tooltip = paste0(primary,'\n','x: ',!!sym(var_select[1]),'\n','y: ',!!sym(var_select[2]))),
                                        position = position_jitter(height = .00000001),size=3)+
       theme_bw() +  
@@ -89,12 +144,13 @@
 }
 
 
-.EMP_fitline_plot_default.EMP <- function(EMP,var_select,select=NULL,formula = y~poly(x,1,raw = FALSE),se=FALSE,eq_size=3,show='pic',estimate_group=NULL,palette=NULL,mytheme='theme()',html_width = 5, html_height = 5,...){
+.EMP_fitline_plot_default.EMP <- function(EMP,var_select,select=NULL,formula = y ~ x,se=FALSE,eq_size=3,show='pic',estimate_group=NULL,palette=NULL,mytheme='theme()',html_width = 5, html_height = 5,...){
   
   rlang::check_installed(c('BiocManager'), reason = 'for EMP_fitline_plot().', action = install.packages) 
   rlang::check_installed(c('ggpmisc'), reason = 'for EMP_fitline_plot().', action = BiocManager::install)  
 
-  library('ggplot2')
+
+  formula <- .EMP_fitline_formula(formula)
 
   primary <- eq.label <- rr.label <- adj.rr.label <-p.value.label <- NULL
 
@@ -171,7 +227,7 @@
     data <- data %>% dplyr::filter(dplyr::if_all(dplyr::all_of(var_select), ~ !is.na(.)))
     
     data_plot[['pic']] <- ggplot(data=data,aes(x=!!sym(var_select[1]),y=!!sym(var_select[2]))) +
-      ggpmisc::stat_poly_line(formula =formula,colour='red',se=se)+
+      ggplot2::geom_smooth(method = 'lm', formula = formula, colour = 'red', se = se)+
       ggiraph::geom_jitter_interactive(aes(tooltip = paste0(primary,'\n','x: ',!!sym(var_select[1]),'\n','y: ',!!sym(var_select[2]))),
                                        position = position_jitter(height = .00000001))+
       theme_bw() +  
@@ -195,7 +251,7 @@
     data <- data %>% dplyr::filter(dplyr::if_all(dplyr::all_of(c(var_select,estimate_group)), ~ !is.na(.)))
     
     data_plot[['pic']]  <- ggplot(data=data,aes(x=!!sym(var_select[1]),y=!!sym(var_select[2]),colour = !!sym(estimate_group)))+
-      ggpmisc::stat_poly_line(formula = formula,se=se)+
+      ggplot2::geom_smooth(method = 'lm', formula = formula, se = se)+
       ggiraph::geom_jitter_interactive(aes(tooltip = paste0(primary,'\n','x: ',!!sym(var_select[1]),'\n','y: ',!!sym(var_select[2]))),
                                        position = position_jitter(height = .00000001),size=3)+      theme_bw() +  
       xlab(paste0(var_select[1])) + ylab(paste0(var_select[2])) +
@@ -227,8 +283,8 @@
     result <- .get.plot_deposit.EMP(obj,info = 'EMP_fitline_plot')
   }
   switch(plot,
-         "pic" = print(result$pic),
-         "html" = print(result$html)
+         "pic" = .EMP_fitline_quiet(print(result$pic)),
+         "html" = .EMP_fitline_quiet(print(result$html))
   )
 }
 
@@ -237,7 +293,10 @@
 #' @param plot_category An interger.More plot style.(under constrution)
 #' @param seed An interger. Set the random seed to the plot.
 #' @param var_select An series of string. Select two feature to regression.
-#' @param formula a formula object. Using aesthetic names x and y instead of original variable names. [y~poly(x,1,raw = FALSE)]. Detailed in ggpmisc::stat_poly_line
+#' @param formula A model formula using the aesthetic names x and y.
+#'   The default is \code{y ~ x}. Simple first-degree polynomial formulas
+#'   are treated as equivalent linear regressions. For higher-degree
+#'   polynomial equations use \code{poly(x, degree, raw = TRUE)}.
 #' @param se An boolean. Display confidence interval around smooth. [Default:False]
 #' @param eq_size An number. Equation label size. [Default:3]
 #' @param estimate_group A character string. Select the colname in the coldata to compare the data in the statistical test.
@@ -249,7 +308,7 @@
 #' @rdname EMP_fitline_plot
 
 EMP_fitline_plot.EMPT <- function(obj,plot_category = 1,seed =123,var_select,
-                               estimate_group = NULL,formula=y~poly(x,1,raw = FALSE),se=FALSE,
+                               estimate_group = NULL,formula=y ~ x,se=FALSE,
                                show = 'pic',palette = NULL,eq_size=3,mytheme='theme()',
                                html_width=NULL,html_height=NULL) {
   call <- match.call()
@@ -257,8 +316,8 @@ EMP_fitline_plot.EMPT <- function(obj,plot_category = 1,seed =123,var_select,
   .get.history.EMPT(obj) <- call
   switch(.get.plot_category.EMPT(obj),
          "1" = {
-           withr::with_seed(seed,.EMP_fitline_plot_default.EMPT(EMPT=obj,var_select=var_select,formula=formula,se=se,
-            eq_size=eq_size,show=show,estimate_group=estimate_group,palette=palette,mytheme=mytheme,html_width=html_width,html_height=html_height))
+           withr::with_seed(seed, .EMP_fitline_quiet(.EMP_fitline_plot_default.EMPT(EMPT=obj,var_select=var_select,formula=formula,se=se,
+            eq_size=eq_size,show=show,estimate_group=estimate_group,palette=palette,mytheme=mytheme,html_width=html_width,html_height=html_height)))
          },
          "2" = {
            # where is EMP_boxplot_assay_2?
@@ -284,7 +343,7 @@ EMP_fitline_plot.EMPT <- function(obj,plot_category = 1,seed =123,var_select,
 #' @rdname EMP_fitline_plot
 
 EMP_fitline_plot.EMP <- function(obj,plot_category = 1,seed =123,var_select,select=NULL,
-                               estimate_group = NULL,formula=y~poly(x,1,raw = FALSE),se=FALSE,
+                               estimate_group = NULL,formula=y ~ x,se=FALSE,
                                show = 'pic',palette = NULL,eq_size=3,mytheme='theme()',
                                html_width=NULL,html_height=NULL) {
   #call <- match.call()
@@ -292,8 +351,8 @@ EMP_fitline_plot.EMP <- function(obj,plot_category = 1,seed =123,var_select,sele
   #.get.history.EMPT(EMPT) <- call
   switch(.get.plot_category.EMP(obj),
          "1" = {
-           withr::with_seed(seed,.EMP_fitline_plot_default.EMP(EMP=obj,var_select=var_select,formula=formula,se=se,select=select,
-            eq_size=eq_size,show=show,estimate_group=estimate_group,palette=palette,mytheme=mytheme,html_width=html_width,html_height=html_height))
+           withr::with_seed(seed, .EMP_fitline_quiet(.EMP_fitline_plot_default.EMP(EMP=obj,var_select=var_select,formula=formula,se=se,select=select,
+            eq_size=eq_size,show=show,estimate_group=estimate_group,palette=palette,mytheme=mytheme,html_width=html_width,html_height=html_height)))
          },
          "2" = {
            # where is EMP_boxplot_assay_2?

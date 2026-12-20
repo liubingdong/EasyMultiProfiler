@@ -20,7 +20,7 @@ EMP_fitline_plot.EMPT(
   seed = 123,
   var_select,
   estimate_group = NULL,
-  formula = y ~ poly(x, 1, raw = FALSE),
+  formula = y ~ x,
   se = FALSE,
   show = "pic",
   palette = NULL,
@@ -37,7 +37,7 @@ EMP_fitline_plot.EMP(
   var_select,
   select = NULL,
   estimate_group = NULL,
-  formula = y ~ poly(x, 1, raw = FALSE),
+  formula = y ~ x,
   se = FALSE,
   show = "pic",
   palette = NULL,
@@ -60,7 +60,10 @@ EMP_fitline_plot.EMP(
 
 \item{estimate_group}{A character string. Select the colname in the coldata to compare the data in the statistical test.}
 
-\item{formula}{a formula object. Using aesthetic names x and y instead of original variable names. [y~poly(x,1,raw = FALSE)]. Detailed in ggpmisc::stat_poly_line}
+\item{formula}{A model formula using the aesthetic names x and y.
+The default is \code{y ~ x}. Simple first-degree polynomial formulas
+are treated as equivalent linear regressions. For higher-degree
+polynomial equations use \code{poly(x, degree, raw = TRUE)}.}
 
 \item{se}{An boolean. Display confidence interval around smooth. [Default:False]}
 

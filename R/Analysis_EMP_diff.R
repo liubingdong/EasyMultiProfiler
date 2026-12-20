@@ -40,7 +40,7 @@
   rowData(tiny_EMPT) <- new_rowdata
   colData(tiny_EMPT) <- new_coldata
 
-  melt_EMPT <- tiny_EMPT %>% tidybulk::tidybulk()
+  melt_EMPT <- tiny_EMPT %>% tidybulk_mode()
 
   try( melt_EMPT[[estimate_group]] <- droplevels(melt_EMPT[[estimate_group]]),silent = TRUE)
 
@@ -66,7 +66,7 @@
   }
 
   result <- melt_EMPT %>%
-    tidybulk::test_differential_abundance(
+    .differential_abundance(
       .formula,
       method = method,action='get',contrasts=group_level,...) %>%
     suppressWarnings()  %>% suppressMessages()

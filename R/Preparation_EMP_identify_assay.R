@@ -159,7 +159,7 @@
   }
     
   EMPT%>%
-    tidybulk::keep_abundant(factor_of_interest = !!factor_of_interest,
+    .keep_abundant(factor_of_interest = !!factor_of_interest,
                             minimum_counts = min,
                             minimum_proportion = min_ratio)  %>% suppressMessages() %>% .get.row_info.EMPT() %>%
     dplyr::pull(feature) -> id

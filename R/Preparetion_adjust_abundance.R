@@ -30,7 +30,7 @@
   }  
 
   EMPT %>%
-      tidybulk::adjust_abundance( .factor_unwanted = !!.factor_unwanted, .factor_of_interest =  !!.factor_of_interest,
+      .adjust_abundance( .factor_unwanted = !!.factor_unwanted, .factor_of_interest =  !!.factor_of_interest,
                                   method=method,...) %>% suppressWarnings() %>% suppressMessages() -> EMPT_adjust
 
 
