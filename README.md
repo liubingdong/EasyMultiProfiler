@@ -4,7 +4,7 @@
 <a href="man/figures/logo.png"><img src="man/figures/logo.png" width=150 align="right" ></a>
 ![](https://img.shields.io/badge/R%20language->=4.3.3-brightgreen.svg)
 ![](https://img.shields.io/badge/Mac%20OSX%20&%20Windows-Available-brightgreen.svg)
-![](https://img.shields.io/badge/Release%20version-0.2.8-brightgreen.svg)
+![](https://img.shields.io/badge/Release%20version-0.2.9.0-brightgreen.svg)
 
 The EasyMultiProfiler package aims to offer a user-friendly and efficient multi-omics data analysis tool on the R platform. It facilitates various essential tasks related to microbiome, genome, and metabolite downstream analysis, providing a seamless workflow from start to finish.
 
@@ -30,7 +30,6 @@ The EasyMultiProfiler package aims to offer a user-friendly and efficient multi-
 
 ```R
 if (!requireNamespace("pak", quietly=TRUE)) install.packages("pak")
-pak::pak("tidyomics/tidybulk@4db6efe",ask=FALSE)
 pak::pak("liubingdong/EasyMultiProfiler")
 library(EasyMultiProfiler)
 ```
