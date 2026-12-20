@@ -1,6 +1,3 @@
-#' @importFrom utils getFromNamespace
-#' @importFrom clusterProfiler gson_KEGG
-kegg_rest <- getFromNamespace("kegg_rest", "clusterProfiler")
 
 #########
 
@@ -22,8 +19,7 @@ gson_cpd2 <- function(KEGG_Type = "KEGG", species = "all") {
     } else {
         target <- "module"
     }
-    kegg_rest <- getFromNamespace("kegg_rest", "clusterProfiler")
-    url_k1 <- paste0("https://rest.kegg.jp/link/cpd/", target, collapse = "")
+    url_k1 <- paste0("https://rest.kegg.jp/link/compound/", target, collapse = "")
     k1 <- kegg_rest(url_k1)
     k1[, 1]  <- gsub("[^:]+:", "", k1[, 1])
     k1[, 2]  <-  gsub("[^:]+:", "",  k1[, 2])
@@ -32,22 +28,23 @@ gson_cpd2 <- function(KEGG_Type = "KEGG", species = "all") {
     }
     url_k2 <- paste0("https://rest.kegg.jp/list/", target, collapse = "")
     k2  <- kegg_rest(url_k2)
-    k2[, 1]  <- gsub("path:", "", k2[, 1])
+    k2[, 1]  <- sub("^(path:|md:)", "", k2[, 1])
     if (species != "all") {
         url_pathway2gene <- paste0("https://rest.kegg.jp/link/", species, "/", target, collapse="")
         pathway2gene <- kegg_rest(url_pathway2gene)
         if (KEGG_Type == "KEGG") {
-            pathways <- gsub(paste0("path:", species), "map", pathway2gene[, 1])
+            pathways <- sub(paste0("^(path:)?", species), "map", pathway2gene[, 1])
         } else {
-            pathways <- gsub(paste0("md:", species, "_"), "", pathway2gene[, 1])
+            pathways <- sub(paste0("^(md:)?", species, "_"), "", pathway2gene[, 1])
         }
         
         k1 <- k1[k1[, 1] %in% pathways, ]
     }
     
+    if (nrow(k1) == 0L) stop("No KEGG annotation links for the selected database and species.", call. = FALSE)
     gsid2gene <- setNames(k1, c("gsid", "gene"))
     gsid2name <- setNames(k2, c("gsid", "name"))
-    y <- yread("https://rest.kegg.jp/info/cpd")
+    y <- .emp_kegg_read("https://rest.kegg.jp/info/compound")
     version <- sub("\\w+\\s+", "", y[grep('Release', y)])
     gson(
         gsid2gene = gsid2gene,
@@ -75,6 +72,8 @@ gson_cpd2 <- function(KEGG_Type = "KEGG", species = "all") {
 #' # xx
 gson_KEGG2 <- function(keyType = "ko", KEGG_Type = "KEGG", species = "all") {
     keyType <- match.arg(keyType, c("ko", "ec"))
+    # Use the REST database name without changing the public keyType.
+    api_db <- if (keyType == "ec") "enzyme" else "ko"
     if (KEGG_Type == "KEGG") {
         target <- "pathway"
     } else {
@@ -82,17 +81,17 @@ gson_KEGG2 <- function(keyType = "ko", KEGG_Type = "KEGG", species = "all") {
     }
 
     if (species == "all") {
-        url_k1 <- paste0("https://rest.kegg.jp/link/", keyType, "/", target, collapse = "")
+        url_k1 <- paste0("https://rest.kegg.jp/link/", api_db, "/", target, collapse = "")
         k1 <- kegg_rest(url_k1)
     } else {
         url_pathway2gene <- paste0("https://rest.kegg.jp/link/", species, "/", target, collapse="")
         pathway2gene <- kegg_rest(url_pathway2gene)
         if (KEGG_Type == "KEGG") {
-            pathway2gene[, 1] <- gsub(paste0("path:", species), "map", pathway2gene[, 1])
+            pathway2gene[, 1] <- sub(paste0("^(path:)?", species), "map", pathway2gene[, 1])
         } else {
-            pathway2gene[, 1] <- gsub(paste0("md:", species, "_"), "", pathway2gene[, 1])
+            pathway2gene[, 1] <- sub(paste0("^(md:)?", species, "_"), "", pathway2gene[, 1])
         }
-        url_id2gene <- paste0("https://rest.kegg.jp/link/", species, "/", keyType, collapse="")
+        url_id2gene <- paste0("https://rest.kegg.jp/link/", species, "/", api_db, collapse="")
         id2gene <- kegg_rest(url_id2gene)     
         k1 <- merge(id2gene, pathway2gene, by = "to")[, c(3, 2)]
         k1[, 2]  <-  gsub("[^:]+:", "",  k1[, 2])
@@ -105,10 +104,11 @@ gson_KEGG2 <- function(keyType = "ko", KEGG_Type = "KEGG", species = "all") {
     }
     url_k2 <- paste0("https://rest.kegg.jp/list/", target, collapse = "")
     k2  <- kegg_rest(url_k2)
-    k2[, 1]  <- gsub("path:", "", k2[, 1])
+    k2[, 1]  <- sub("^(path:|md:)", "", k2[, 1])
+    if (nrow(k1) == 0L) stop("No KEGG annotation links for the selected database and species.", call. = FALSE)
     gsid2gene <- setNames(k1, c("gsid", "gene"))
     gsid2name <- setNames(k2, c("gsid", "name"))
-    y <- yulab.utils::yread("https://rest.kegg.jp/info/ko")
+    y <- .emp_kegg_read(paste0("https://rest.kegg.jp/info/", api_db))
     version <- sub("\\w+\\s+", "", y[grep('Release', y)])
     if (keyType == "ko") {
         keytype <- "kegg_orthology"
@@ -159,7 +159,7 @@ build_gson <- function(keyType = "ko", KEGG_Type = "KEGG", species = "hsa") {
         if (species == "all") {
             stop("When keyType is 'entrezid', a specific species must be specified, not 'all'.")
         } else {
-            return(clusterProfiler::gson_KEGG(species = species, KEGG_Type = KEGG_Type, keyType = "kegg"))
+            return(clusterProfiler::gson_KEGG(species = species, KEGG_Type = KEGG_Type, keyType = "ncbi-geneid"))
         }
         
     }

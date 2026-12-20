@@ -113,6 +113,9 @@ EMP_multi_analysis <- function(EMP,select=NULL,method='feature',combineFun='enri
     }
 
   }else if (method == 'diff_feature_enrich') {
+    if (isTRUE(combineGroup)) {
+      stop("diff_feature_enrich requires combineGroup = FALSE and compareClusterResult inputs.", call. = FALSE)
+    }
     input_list <- list()
 
     if (is.null(select)) {
@@ -126,9 +129,9 @@ EMP_multi_analysis <- function(EMP,select=NULL,method='feature',combineFun='enri
       input_list_each <- ExperimentList[[i]] %>% 
         EMP_result(info='enrich_data') %>% suppressMessages()
 
-      if (is.null(input_list_each)) {
-        experiment_name <- names(ExperimentList[[i]])
-        stop("For ",experiment_name,", it needs run EMP_enrich_analysis first!")
+      if (!methods::is(input_list_each, "compareClusterResult")) {
+        experiment_name <- names(ExperimentList)[i]
+        stop("For ",experiment_name,", run EMP_enrich_analysis with combineGroup = FALSE first!")
       }
       input_list[[i]] <- input_list_each
     } 
@@ -154,7 +157,7 @@ EMP_multi_analysis <- function(EMP,select=NULL,method='feature',combineFun='enri
 
   }else if (method == 'same_feature_enrich') {
     gson_data <- build_gson(keyType = keyType,KEGG_Type = KEGG_Type,species = species)
-    deposit_enrichment <- .same_enrich(obj=EMP,combineFun=combineFun,pvalueCutoff=pvalueCutoff,combineMethod=combineMethod,combineGroup=combineGroup,
+    deposit_enrichment <- .same_enrich(obj=EMP,select=select,combineFun=combineFun,pvalueCutoff=pvalueCutoff,combineMethod=combineMethod,combineGroup=combineGroup,
                          gson=gson_data,combineLevel=combineLevel,p.adjust=p.adjust,minGSSize=minGSSize,maxGSSize=maxGSSize,...) %>% suppressWarnings()
 
     if (action=='get') {
@@ -189,17 +192,19 @@ EMP_multi_analysis <- function(EMP,select=NULL,method='feature',combineFun='enri
         gene_df[, i] <- list_df[[i]][match(genes, list_df[[i]][, 1]), 2]
     }
     
-    pvalue <- rep(0, nrow(gene_df))
+    combineMethod <- match.arg(combineMethod, c("fisher", "edgington", "stouffer"))
+    pvalue <- rep(NA_real_, nrow(gene_df))
     for (i in seq_len(nrow(gene_df))) {
         pp <- as.numeric(gene_df[i, ])
         delete <- which(is.na(pp))
         if (length(delete) > 0) pp <- pp[-delete]
+        if (length(pp) == 0L) next
         if (length(pp) == 1) {
             pvalue[i] <- pp
         } else {
             if (combineMethod == "fisher") pvalue[i] <- metap::sumlog(pp)$p %>% suppressWarnings() # for all NA of pvalue
             if (combineMethod == "edgington") pvalue[i] <- metap::sump(pp)$p %>% suppressWarnings()
-            if (combineMethod == "stouffer") pvalue[i] <- metap::sumz(pp) %>% suppressWarnings()
+            if (combineMethod == "stouffer") pvalue[i] <- metap::sumz(pp)$p %>% suppressWarnings()
         }
 
     }
@@ -212,22 +217,26 @@ EMP_multi_analysis <- function(EMP,select=NULL,method='feature',combineFun='enri
 
 
 .diff_enrich <- function(list_compareCluster,combineMethod='fisher',p.adjust='fdr') {
+    if (!length(list_compareCluster) ||
+        !all(vapply(list_compareCluster, methods::is, logical(1), "compareClusterResult"))) {
+      stop("All inputs must be compareClusterResult objects.", call. = FALSE)
+    }
     result <- list_compareCluster[[1]]  
     compareClusterResult_list <- lapply(list_compareCluster, function(x) x@compareClusterResult)
     for (i in seq_len(length(compareClusterResult_list))) {
-        compareClusterResult_list[[i]]$source <- paste0("source", i)
+        compareClusterResult_list[[i]]$source <- rep(paste0("source", i), nrow(compareClusterResult_list[[i]]))
     }
     compareClusterResult_df <- do.call(rbind, compareClusterResult_list)
+    if (!nrow(compareClusterResult_df)) return(result)
     
     # 按照cluster分开，然后将不同source的合并
     compareClusterResult_df_list <- split(compareClusterResult_df, compareClusterResult_df$Cluster)
     compareClusterResult_df_list <- lapply(compareClusterResult_df_list, combine_compareClusterResult,combineMethod=combineMethod,p.adjust=p.adjust)
     compare_result <- do.call(rbind, compareClusterResult_df_list)
-    compare_result <- compare_result[!duplicated(compare_result$ID), 1:(ncol(compare_result)-1)]
+    compare_result$source <- NULL
     # 将同样的 ID的通路合并
     geneClusters_list <- lapply(list_compareCluster, function(x) x@geneClusters)
     geneClusters <- combine_geneClusters(geneClusters_list)
-    names(geneClusters) <- names(list_compareCluster[[1]]@geneClusters)
     group_length <- lapply(geneClusters, length) |> unlist()
 
     compare_result$GeneRatio <- paste(compare_result$Count, group_length[as.character(compare_result$Cluster)], sep = "/")
@@ -241,12 +250,15 @@ EMP_multi_analysis <- function(EMP,select=NULL,method='feature',combineFun='enri
 
 
 combine_pvalue_for_diff_enrich <- function(x, combineMethod = "fisher") {
+    combineMethod <- match.arg(combineMethod, c("fisher", "edgington", "stouffer"))
+    x <- x[!is.na(x)]
+    if (!length(x)) return(NA_real_)
     if (length(x) == 1) { 
        return(x)
     } else {
         if (combineMethod == "fisher") x <- metap::sumlog(x)$p %>% suppressWarnings() # for all NA of pvalue
         if (combineMethod == "edgington") x <- metap::sump(x)$p %>% suppressWarnings() # for all NA of pvalue
-        if (combineMethod == "stouffer") x <- metap::sumz(x)  %>% suppressWarnings() # for all NA of pvalue
+        if (combineMethod == "stouffer") x <- metap::sumz(x)$p %>% suppressWarnings() # for all NA of pvalue
         return(x)
     }
 }
@@ -268,22 +280,25 @@ combine_compareClusterResult <- function(x, combineMethod = "fisher",
    x$pvalue <- pvalue[x$ID]
    x$geneID <- geneID[x$ID]
    x$Count <- Count[x$ID]
-   x$p.adjust <- p.adjust(x$pvalue, method=p.adjust) 
+   x <- x[!duplicated(x$ID), , drop = FALSE]
+   x$p.adjust <- stats::p.adjust(x$pvalue, method=p.adjust)
+   # qvalues from individual studies are not combined qvalues.
+   if ("qvalue" %in% names(x)) x$qvalue <- NA_real_ 
    return(x)   
 }
  
 combine_geneClusters <- function(geneClusters_list) {
-    geneClusters_result <- vector("list", length(geneClusters_list[[1]]))
-    for (i in seq_len(length(geneClusters_result))) {
-        aa <- lapply(geneClusters_list, function(x) x[[i]])
-        geneClusters_result[[i]] <- do.call(c, aa) |> unique()
-    }
+    group_names <- unique(unlist(lapply(geneClusters_list, names)))
+    geneClusters_result <- setNames(lapply(group_names, function(group) {
+        unique(unlist(lapply(geneClusters_list, function(x) x[[group]]),
+                      use.names = FALSE))
+    }), group_names)
     return(geneClusters_result)
 }
 
 
 #' @importFrom clusterProfiler merge_result
-.same_enrich <- function(obj,combineFun='enricher',pvalueCutoff=0.05,combineMethod='fisher',combineGroup=FALSE,
+.same_enrich <- function(obj,select=NULL,combineFun='enricher',pvalueCutoff=0.05,combineMethod='fisher',combineGroup=FALSE,
                          gson,combineLevel='gene',p.adjust='fdr',minGSSize=10,maxGSSize=500,...) {
   
   
@@ -295,6 +310,10 @@ combine_geneClusters <- function(geneClusters_list) {
   
   pvalue_list <- list()
   experment_list <- .get.ExperimentList.EMP(obj)
+  if (!is.null(select)) experment_list <- experment_list[select]
+  if (!length(experment_list) || any(vapply(experment_list, is.null, logical(1)))) {
+      stop("No valid experiments selected.", call. = FALSE)
+  }
   experiment_name <- names(experment_list)
   if (combineGroup == TRUE) {
     for (i in experiment_name) {
@@ -319,6 +338,7 @@ combine_geneClusters <- function(geneClusters_list) {
     merge_p_df <- purrr::reduce(pvalue_list, function(x, y) dplyr::full_join(x, y, by = c("feature","sign_group"))) 
     
     group_name <- merge_p_df  %>% dplyr::pull(sign_group) %>%  unique()
+    group_name <- group_name[!is.na(group_name)]
     
     merge_p_df_list <- list()
     
@@ -333,7 +353,8 @@ combine_geneClusters <- function(geneClusters_list) {
     for (i in group_name) {
       enrichment_list[[i]] <- multiEnrichment(multiGene = merge_p_df_list[[i]], method = combineFun, pvalueCutoff = pvalueCutoff,
                                               TERM2GENE = gson@gsid2gene,TERM2NAME = gson@gsid2name,
-                                              combineLevel=combineLevel,combineMethod=combineMethod,pAdjustMethod=p.adjust,...) 
+                                              combineLevel=combineLevel,combineMethod=combineMethod,pAdjustMethod=p.adjust,
+                                              minGSSize=minGSSize,maxGSSize=maxGSSize,...) 
     }
     
     merge_enrich <-  clusterProfiler::merge_result(enrichment_list)

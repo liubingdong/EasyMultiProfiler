@@ -19,9 +19,8 @@ EMP_enrich_analysis(
   species = "all",
   OrgDb = NULL,
   keyType = "entrezid",
-  ont = if (method == "go") "MF" else "HDO",
-  organism = if (method == "reactome") "human" else "Homo sapiens",
-  use_cached = TRUE,
+  ont = if (tolower(method) == "go") "MF" else "HDO",
+  organism = if (tolower(method) == "do") "hsa" else "human",
   ...
 )
 }
@@ -48,7 +47,7 @@ EMP_enrich_analysis(
 
 \item{KEGG_Type}{A character string. KEGG_Type include KEGG and MKEGG in KEGG analysis. KEGG means KEGG pathway. MKEGG means KEGG module.}
 
-\item{species}{A character string. Species includ all, hsa, mmu,...in in KEGG analysis. Supported organism listed in 'https://www.genome.jp/kegg/tables/br08606.html'}
+\item{species}{A character string. Species includ all, hsa, mmu,...in in KEGG analysis. Supported organism listed in 'https://www.genome.jp/kegg/catalog/}
 
 \item{OrgDb}{OrgDb in Go analysis.}
 
@@ -57,8 +56,6 @@ EMP_enrich_analysis(
 \item{ont}{For Go analysis, ont include "BP", "MF","CC", and "ALL". For DOSE analysis, ont support "HDO","HPO", and "MPO".}
 
 \item{organism}{For Reactome analysis, organism include "human", "rat", "mouse", "celegans", "yeast", "zebrafish", "fly". For DOSE analysis, organism include "hsa" and "mmu".}
-
-\item{use_cached}{A boolean. Whether the function use the results in cache or re-compute.}
 
 \item{...}{Further parameters passed to \code{\link[clusterProfiler]{compareCluster}},\code{\link[clusterProfiler]{enricher}}, \code{\link[clusterProfiler]{enrichGO}}, \code{\link[ReactomePA]{enrichPathway}}, \code{\link[DOSE]{enrichDO}}.}
 }
@@ -121,7 +118,7 @@ MAE |>
   EMP_assay_extract(experiment = 'host_gene') |>
   EMP_feature_convert(from = 'symbol',to='entrezid',species='Human') |>
   EMP_diff_analysis(method = 'DESeq2',.formula = ~Group,p.adjust = 'fdr') |> 
-  EMP_enrich_analysis(pvalue<0.05,method = 'do',ont="HDO",organism= 'hsa',readable=TRUE) |>
+  EMP_enrich_analysis(pvalue<0.05,method = 'HDO',ont="HDO",organism= 'hsa',readable=TRUE) |>
   EMP_enrich_dotplot(show=5)
 
 ## Reactome analysis

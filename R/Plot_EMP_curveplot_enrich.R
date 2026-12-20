@@ -6,16 +6,19 @@ EMP_curveplot_enrich_default <- function(EMPT,geneSetID,show='pic',...) {
     stop('Please select a result generated from EMP_GSEA_analysis!')
 
   }
-  p <- .get.result.EMPT(EMPT) %>%
-    gseaplot2(geneSetID,...)
+  result <- EMP_result(EMPT, info = 'enrich_data')
+  if (!methods::is(result, "gseaResult")) {
+    stop("Run EMP_GSEA_analysis before drawing a GSEA curve.", call. = FALSE)
+  }
+  p <- enrichplot::gseaplot2(result, geneSetID, ...)
 
-  enrich_plot[['pic']] <- p[[1]] + p[[2]] + p[[3]] +  patchwork::plot_layout(ncol = 1,nrow = 3,heights = c(4.5,1.5,3))
+  enrich_plot[['pic']] <- p
   #enrich_plot[['html']] <- plotly::ggplotly(p)
 
-  #EMPT@deposit[['EMP_enrich_analysis_curveplot']] <- enrich_plot
-  .get.plot_deposit.EMPT(EMPT,info = 'EMP_enrich_analysis_curveplot') <- enrich_plot
+  #EMPT@deposit[['gsea_curve_plot']] <- enrich_plot
+  .get.plot_deposit.EMPT(EMPT,info = 'gsea_curve_plot') <- enrich_plot
   .get.plot_specific.EMPT(EMPT) <- show
-  .get.algorithm.EMPT(EMPT) <- 'EMP_enrich_analysis_curveplot'
+  .get.algorithm.EMPT(EMPT) <- 'gsea_curve_plot'
   .get.info.EMPT(EMPT) <- 'EMP_enrich_analysis_curveplot'
   class(EMPT) <- 'EMP_enrich_analysis_curveplot'
   EMPT
@@ -53,8 +56,8 @@ EMP_curveplot_enrich <- function(obj,plot_category = 1,seed =123,geneSetID,...) 
 
 .show_EMP_curveplot_enrich <- function(obj,plot) {
   switch(plot,
-         "pic" = print(obj@plot_deposit$EMP_enrich_analysis_curveplot$pic),
-         "html" = print(obj@plot_deposit$EMP_enrich_analysis_curveplot$html)
+         "pic" = print(obj@plot_deposit$gsea_curve_plot$pic),
+         "html" = print(obj@plot_deposit$gsea_curve_plot$html)
   )
 }
 

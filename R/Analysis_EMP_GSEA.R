@@ -65,7 +65,7 @@ gsea_kegg <- function(geneList, kegg.params, pvalueCutoff, seed, ...) {
   
     gson_data <- build_gson(keyType = keyType, KEGG_Type = KEGG_Type, species = species) |> suppressMessages()
 
-    enrich.data <- clusterProfiler::GSEA(geneList,gson = gson_data,pvalueCutoff=pvalueCutoff,seed=seed,...) %>% suppressWarnings()
+    enrich.data <- clusterProfiler::GSEA(geneList,gson = gson_data,pvalueCutoff=pvalueCutoff,seed=seed,...)
     return(enrich.data)
 }
 
@@ -79,21 +79,21 @@ gsea_go <- function(geneList, go.params, pvalueCutoff, seed, ...) {
     OrgDb <- go.params$OrgDb
   }
  
-  enrich.data <- clusterProfiler::gseGO(geneList, ont = ont, OrgDb = OrgDb,keyType=keyType, pvalueCutoff=pvalueCutoff,seed=seed,...) %>% suppressWarnings()
+  enrich.data <- clusterProfiler::gseGO(geneList, ont = ont, OrgDb = OrgDb,keyType=keyType, pvalueCutoff=pvalueCutoff,seed=seed,...)
   return(enrich.data)
 }
 
 
 gsea_reactome <- function(geneList, reactome.params, pvalueCutoff, seed, ...) {
   organism <- reactome.params$organism
-  enrich.data <- ReactomePA::gsePathway(geneList, organism = organism, pvalueCutoff=pvalueCutoff,seed=seed,...) %>% suppressWarnings()
+  enrich.data <- ReactomePA::gsePathway(geneList, organism = organism, pvalueCutoff=pvalueCutoff,seed=seed,...)
   return(enrich.data)
 }
 
 #' @importFrom clusterProfiler enrichWP
 gsea_wikipathway <- function(geneList, wikipathway.params, ...) {
   organism <- wikipathway.params$organism
-  enrich.data <- clusterProfiler::enrichWP(geneList, organism = organism, ...) %>% suppressWarnings()
+  enrich.data <- clusterProfiler::enrichWP(geneList, organism = organism, ...)
   return(enrich.data)
 }
 
@@ -102,10 +102,10 @@ gsea_do <- function(geneList, do.params, pvalueCutoff, seed, ...) {
   if (do.params$ont == 'DOLite') {
     stop("DOLite was removed in the current version.")
   }else{
-    ont <- do.params$ont
+    ont <- if (identical(do.params$ont, "DO")) "HDO" else do.params$ont
   }
   organism <- do.params$organism
-  enrich.data <- DOSE::gseDO(geneList, organism = organism, pvalueCutoff=pvalueCutoff,seed=seed, ...) %>% suppressWarnings()
+  enrich.data <- DOSE::gseDO(geneList, ont = ont, organism = organism, pvalueCutoff=pvalueCutoff,seed=seed, ...)
   return(enrich.data)
 }
 
@@ -121,21 +121,28 @@ get_enrich_data <- function(method = "kegg", geneList,
                                              ont = "MF"),
                             reactome.params = list(organism = "human"),
                             wikipathway.params = list(organism = "Homo sapiens"),
-                            do.params = list(ont = "DO",
+                            do.params = list(ont = "HDO",
                                              organism = "hsa"),
                             ...) {
+  method <- match.arg(tolower(method), c("kegg", "go", "reactome", "do"))
+  if (!is.numeric(geneList) || length(geneList) < 2L ||
+      is.null(names(geneList)) || anyNA(names(geneList)) ||
+      any(!nzchar(names(geneList))) || anyDuplicated(names(geneList)) ||
+      any(!is.finite(geneList))) {
+    stop("GSEA requires at least two finite scores with unique, non-empty feature IDs.", call. = FALSE)
+  }
   if (!is.null(TERM2GENE)) {
     gson <- NULL
-    enrich.data <- clusterProfiler::GSEA(geneList, TERM2GENE = TERM2GENE, TERM2NAME = TERM2NAME, pvalueCutoff=pvalueCutoff,seed=seed,...) %>% suppressWarnings()  
+    enrich.data <- clusterProfiler::GSEA(geneList, TERM2GENE = TERM2GENE, TERM2NAME = TERM2NAME, pvalueCutoff=pvalueCutoff,seed=seed,...)  
     return(enrich.data)  
   }
   if (!is.null(gson)) {
-    enrich.data <- clusterProfiler::GSEA(geneList,gson = gson,pvalueCutoff=pvalueCutoff,seed=seed,...) %>% suppressWarnings()  
+    enrich.data <- clusterProfiler::GSEA(geneList,gson = gson,pvalueCutoff=pvalueCutoff,seed=seed,...)  
     return(enrich.data)  
   } 
   if (method == "kegg") {
     if (kegg.params$KEGG_Type == 'KEGG') {
-      KEGG_info <- 'KEGG payhway'
+      KEGG_info <- 'KEGG pathway'
     }else if (kegg.params$KEGG_Type == 'MKEGG') {
       KEGG_info <- 'KEGG module'
     }else {
@@ -158,7 +165,7 @@ get_enrich_data <- function(method = "kegg", geneList,
     enrich.data <- gsea_reactome(geneList, reactome.params, pvalueCutoff = pvalueCutoff, seed = seed, ...) |> suppressMessages()
   }
   if (method == "wikipathway") {
-    enrich.data <- gsea_reactome(geneList, wikipathway.params, ...)
+    stop("WikiPathways is not a supported enrichment method in EMP. Use TERM2GENE or gson.", call. = FALSE)
   }
   
   if (method == "do") {
@@ -187,7 +194,7 @@ get_enrich_data <- function(method = "kegg", geneList,
                                                              organism = "hsa"),
                                             ...){
     method <- tolower(method)
-    method <- match.arg(method, c("kegg", "go", "reactome", "wikipathway", "do"))
+    method <- match.arg(method, c("kegg", "go", "reactome", "do"))
     Signal2Noise <- vs <- NULL
     Signal2Noise_data <- .Signal2Noise_caculate(EMPT,estimate_group,group_level) %>%
                             dplyr::mutate(Signal2Noise = replace(Signal2Noise, Signal2Noise == 0, pseudocount)) %>%
@@ -326,7 +333,7 @@ get_enrich_data <- function(method = "kegg", geneList,
   if (is.null(data)) {
     stop('GSEA based on foldchange need EMP_diff_analysis first!')
   }else{
-    data %<>% dplyr::filter(!!condition)
+    data %<>% dplyr::filter({{ condition }})
   }
   
   data %<>% tidyr::drop_na() %>%
@@ -375,11 +382,10 @@ get_enrich_data <- function(method = "kegg", geneList,
 #' @param TERM2NAME user input of TERM TO NAME mapping, a data.frame of 2 column with term and name. Only used when gson is NULL.
 #' @param keyType For KEGG analysis, keyType include ko, ec, cpd, entrezid. For Go analysis, keyType include entrezid and symbol.
 #' @param KEGG_Type A character string. KEGG_Type include KEGG and MKEGG in KEGG analysis. KEGG means KEGG pathway. MKEGG means KEGG module.
-#' @param species A character string. Species includ all, hsa, mmu,...in in KEGG analysis. Supported organism listed in 'https://www.genome.jp/kegg/tables/br08606.html'
+#' @param species A character string. Species includ all, hsa, mmu,...in in KEGG analysis. Supported organism listed in 'https://www.genome.jp/kegg/catalog/
 #' @param OrgDb OrgDb in Go analysis.
 #' @param ont For Go analysis, ont include "BP", "MF","CC", and "ALL". For DOSE analysis, ont support "HDO","HPO", and "MPO".
 #' @param organism For Reactome analysis, organism include "human", "rat", "mouse", "celegans", "yeast", "zebrafish", "fly". For DOSE analysis, organism include "hsa" and "mmu".
-#' @param use_cached A boolean. Whether the function use the results in cache or re-compute.
 #' @param ... Further parameters passed to \code{\link[clusterProfiler]{GSEA}} for KEGG, \code{\link[clusterProfiler]{gseGO}} for Go, \code{\link[ReactomePA]{gsePathway}} for reactome and \code{\link[DOSE]{gseDO}} for DOSE.
 #' @return EMPT object
 #' @export
@@ -446,14 +452,14 @@ get_enrich_data <- function(method = "kegg", geneList,
 #'   EMP_diff_analysis(method = 'DESeq2',.formula = ~Group) |>
 #'   EMP_GSEA_analysis(method='log2FC',
 #'                     organism='hsa',
-#'                     enrich_method = 'do') 
+#'                     enrich_method = 'do', ont = 'HDO') 
 #' 
 #' ## Visualization
 #' MAE |>
 #'   EMP_GSEA_analysis(experiment = 'geno_ko',method='signal2Noise',
 #'                     estimate_group = 'Group',
 #'                     pvalueCutoff = 0.05,keyType = 'ko') |>
-#'   EMP_gesa_plot(geneSetID='map00680')
+#'   EMP_GSEA_plot(geneSetID='map00680')
 #'   
 #' MAE |>
 #'   EMP_GSEA_analysis(experiment = 'geno_ko',method='signal2Noise',
@@ -473,11 +479,9 @@ EMP_GSEA_analysis <- function(obj,condition,experiment,estimate_group=NULL,metho
                                TERM2GENE = NULL,
                                TERM2NAME = NA,
                                KEGG_Type='KEGG',species = "all", # kegg.params
-                               OrgDb = NULL, keyType = "entrezid", ont = if (enrich_method == "go") "MF" else "DO", # go.params
-                               organism = if (method == "reactome") "human" else "Homo sapiens", # wikipathway.params
-                               use_cached = TRUE,
+                               OrgDb = NULL, keyType = "entrezid", ont = if (tolower(enrich_method) == "go") "MF" else "HDO", # go.params
+                               organism = if (tolower(enrich_method) == "do") "hsa" else "human", # wikipathway.params
                                ...){
-  condition <- dplyr::enquo(condition)
   kegg.params = list(keyType = keyType,
                    KEGG_Type = KEGG_Type,
                    species = species)
@@ -502,10 +506,7 @@ EMP_GSEA_analysis <- function(obj,condition,experiment,estimate_group=NULL,metho
   
   switch(method,
          "signal2Noise" = {  
-           if (use_cached == FALSE) {
-             memoise::forget(.EMP_GSEA_analysis_Signal2Noise_m) %>% invisible()
-           }           
-           EMPT %<>%  .EMP_GSEA_analysis_Signal2Noise_m(estimate_group,group_level,method = enrich_method, 
+           EMPT %<>%  .EMP_GSEA_analysis_Signal2Noise(estimate_group,group_level,method = enrich_method, 
                                                       pseudocount,pvalueCutoff,threshold,seed,gson=gson,
                                                       TERM2GENE = TERM2GENE,
                                                       TERM2NAME = TERM2NAME,
@@ -520,10 +521,7 @@ EMP_GSEA_analysis <- function(obj,condition,experiment,estimate_group=NULL,metho
            if (!cor_method %in% c('pearson','spearman')) {
              stop('Parameter method in EMP_GSEA_analysis_cor should be one of pearson, spearman! ')
            }
-           if (use_cached == FALSE) {
-             memoise::forget(.EMP_GSEA_analysis_cor_m) %>% invisible()
-           }               
-           EMPT %<>%  .EMP_GSEA_analysis_cor_m(estimate_group,cor_method = cor_method,
+           EMPT %<>%  .EMP_GSEA_analysis_cor(estimate_group,cor_method = cor_method,
                                              method = enrich_method, 
                                              pvalueCutoff = pvalueCutoff,threshold_r,threshold_p,seed,gson=gson,
                                              TERM2GENE = TERM2GENE,
@@ -535,11 +533,8 @@ EMP_GSEA_analysis <- function(obj,condition,experiment,estimate_group=NULL,metho
                                              do.params = do.params,
                                              ...)
          },
-         "log2FC" = {   
-           if (use_cached == FALSE) {
-             memoise::forget(.EMP_GSEA_analysis_log2FC_m) %>% invisible()
-           }             
-           EMPT %<>% .EMP_GSEA_analysis_log2FC_m(condition=condition,method = enrich_method,pvalueCutoff = pvalueCutoff,seed = seed,gson=gson,                                           
+         "log2FC" = {    
+           EMPT %<>% .EMP_GSEA_analysis_log2FC({{condition}},method = enrich_method,pvalueCutoff = pvalueCutoff,seed = seed,gson=gson,                                           
                                                       TERM2GENE = TERM2GENE,
                                                       TERM2NAME = TERM2NAME,
                                                       kegg.params = kegg.params,
@@ -569,9 +564,6 @@ EMP_GSEA_analysis <- function(obj,condition,experiment,estimate_group=NULL,metho
 
 
 
-.EMP_GSEA_analysis_Signal2Noise_m <- memoise::memoise(.EMP_GSEA_analysis_Signal2Noise,cache = cachem::cache_mem(max_size = 4096 * 1024^2))
-.EMP_GSEA_analysis_cor_m <- memoise::memoise(.EMP_GSEA_analysis_cor,cache = cachem::cache_mem(max_size = 4096 * 1024^2))
-.EMP_GSEA_analysis_log2FC_m <- memoise::memoise(.EMP_GSEA_analysis_log2FC,cache = cachem::cache_mem(max_size = 4096 * 1024^2))
 
 
 

@@ -1,3 +1,4 @@
+#' @importFrom utils getFromNamespace
 .getDim <- getFromNamespace(".getDim", "MultiAssayExperiment")
 
 #' Title

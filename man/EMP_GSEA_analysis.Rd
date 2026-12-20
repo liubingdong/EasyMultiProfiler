@@ -27,9 +27,8 @@ EMP_GSEA_analysis(
   species = "all",
   OrgDb = NULL,
   keyType = "entrezid",
-  ont = if (enrich_method == "go") "MF" else "DO",
-  organism = if (method == "reactome") "human" else "Homo sapiens",
-  use_cached = TRUE,
+  ont = if (tolower(enrich_method) == "go") "MF" else "HDO",
+  organism = if (tolower(enrich_method) == "do") "hsa" else "human",
   ...
 )
 }
@@ -72,7 +71,7 @@ EMP_GSEA_analysis(
 
 \item{KEGG_Type}{A character string. KEGG_Type include KEGG and MKEGG in KEGG analysis. KEGG means KEGG pathway. MKEGG means KEGG module.}
 
-\item{species}{A character string. Species includ all, hsa, mmu,...in in KEGG analysis. Supported organism listed in 'https://www.genome.jp/kegg/tables/br08606.html'}
+\item{species}{A character string. Species includ all, hsa, mmu,...in in KEGG analysis. Supported organism listed in 'https://www.genome.jp/kegg/catalog/}
 
 \item{OrgDb}{OrgDb in Go analysis.}
 
@@ -81,8 +80,6 @@ EMP_GSEA_analysis(
 \item{ont}{For Go analysis, ont include "BP", "MF","CC", and "ALL". For DOSE analysis, ont support "HDO","HPO", and "MPO".}
 
 \item{organism}{For Reactome analysis, organism include "human", "rat", "mouse", "celegans", "yeast", "zebrafish", "fly". For DOSE analysis, organism include "hsa" and "mmu".}
-
-\item{use_cached}{A boolean. Whether the function use the results in cache or re-compute.}
 
 \item{...}{Further parameters passed to \code{\link[clusterProfiler]{GSEA}} for KEGG, \code{\link[clusterProfiler]{gseGO}} for Go, \code{\link[ReactomePA]{gsePathway}} for reactome and \code{\link[DOSE]{gseDO}} for DOSE.}
 }
@@ -158,14 +155,14 @@ MAE |>
   EMP_diff_analysis(method = 'DESeq2',.formula = ~Group) |>
   EMP_GSEA_analysis(method='log2FC',
                     organism='hsa',
-                    enrich_method = 'do') 
+                    enrich_method = 'do', ont = 'HDO') 
 
 ## Visualization
 MAE |>
   EMP_GSEA_analysis(experiment = 'geno_ko',method='signal2Noise',
                     estimate_group = 'Group',
                     pvalueCutoff = 0.05,keyType = 'ko') |>
-  EMP_gesa_plot(geneSetID='map00680')
+  EMP_GSEA_plot(geneSetID='map00680')
   
 MAE |>
   EMP_GSEA_analysis(experiment = 'geno_ko',method='signal2Noise',

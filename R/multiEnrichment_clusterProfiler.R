@@ -41,15 +41,17 @@ multi_enricher <- function(multiGene,
     output <- match.arg(output, c("enrichResult", "multiEnrichResult", "compareClusterResult"))
     combineLevel <- match.arg(combineLevel, c("gene", "enrichResult"))
     run_enricher <- function(df, TERM2GENE, TERM2NAME, ...) {
-        genes <- df[df$pvalue < cutoff, "gene"]
+        genes <- df[!is.na(df$pvalue) & df$pvalue < cutoff, "gene"]
         clusterProfiler::enricher(genes, TERM2GENE = TERM2GENE, TERM2NAME = TERM2NAME, 
-            pvalueCutoff = 1, qvalueCutoff = 1, ...)
+            pvalueCutoff = 1, qvalueCutoff = 1,
+            pAdjustMethod = pAdjustMethod, universe = universe, minGSSize = minGSSize, maxGSSize = maxGSSize, ...)
     }
     if (combineLevel == "gene") {
-        gene_df <- combine_pvalue(multiGene, object = "gene", method = combineMethod)
-        gene <- gene_df[gene_df[, 2] < cutoff, 1]
+        gene_df <- combine_pvalue(multiGene, object = "gene", method = combineMethod, stoufferWeights = stoufferWeights, pAdjustMethod = pAdjustMethod)
+        gene <- gene_df[!is.na(gene_df$pvalue) & gene_df$pvalue < cutoff, 1]
         result <- clusterProfiler::enricher(gene, TERM2GENE = TERM2GENE, TERM2NAME = TERM2NAME,
-            pvalueCutoff = 1, qvalueCutoff = 1, ...)
+            pvalueCutoff = pvalueCutoff, qvalueCutoff = qvalueCutoff,
+            pAdjustMethod = pAdjustMethod, universe = universe, minGSSize = minGSSize, maxGSSize = maxGSSize, ...)
         return(result)
     }
     multiGeneList <- vector("list", length = ncol(multiGene))         
@@ -58,12 +60,13 @@ multi_enricher <- function(multiGene,
         multiGeneList[[i]] <- data.frame(gene = rownames(multiGene), pvalue = multiGene[, i])
     }   
     if (output == "compareClusterResult") {
-        multiGeneList2 <- lapply(multiGeneList, function(x) x[x$pvalue < cutoff, "gene"])
+        multiGeneList2 <- lapply(multiGeneList, function(x) x[!is.na(x$pvalue) & x$pvalue < cutoff, "gene"])
         em <- compareCluster(multiGeneList2, fun = clusterProfiler::enricher,
                       TERM2GENE = TERM2GENE,
                       TERM2NAME = TERM2NAME, 
                       pvalueCutoff = pvalueCutoff, 
-                      pAdjustMethod = pAdjustMethod, qvalueCutoff = qvalueCutoff)
+                      pAdjustMethod = pAdjustMethod, qvalueCutoff = qvalueCutoff,
+                      universe = universe, minGSSize = minGSSize, maxGSSize = maxGSSize, ...)
         return(em)
     }
 
@@ -121,7 +124,7 @@ multi_GSEA <- function(multiGene,
     output <- match.arg(output, c("multiGseaResult", "gseaResult", "compareClusterResult"))
     combineLevel <- match.arg(combineLevel, c("gene", "enrichResult"))
     if (combineLevel == "gene") {
-        gene_df <- combine_pvalue(multiGene, object = "gene", method = combineMethod)
+        gene_df <- combine_pvalue(multiGene, object = "gene", method = combineMethod, stoufferWeights = stoufferWeights, pAdjustMethod = pAdjustMethod)
         genelist <- gene_df[,2]
         names(genelist) <- gene_df[, 1]
         genelist <- sort(genelist, decreasing = TRUE)
@@ -215,7 +218,9 @@ combine_enricher <- function(multiEm, method, stoufferWeights,
     result$BgRatio    <- em[ID, "BgRatio"]
     result <- result[!is.na(result$pvalue), ]
     result <- result[result$pvalue < pvalueCutoff, ]
-    result <- result[result$qvalue < qvalueCutoff, ]
+    if (any(!is.na(result$qvalue))) {
+        result <- result[!is.na(result$qvalue) & result$qvalue < qvalueCutoff, , drop = FALSE]
+    }
     result <- result[order(result$pvalue), ]
     # The different part of each omic
     geneID <- vector2list(multiEm, "geneID", termID = result$ID)
@@ -281,21 +286,31 @@ combine_pvalue <- function(multiEm, method = "fisher",
     }
    
 
-    pvalue <- rep(0, nrow(values))
+    method <- match.arg(method, c("fisher", "edgington", "stouffer"))
+    if (!is.null(stoufferWeights) && length(stoufferWeights) != ncol(values)) {
+        stop("stoufferWeights must match the number of datasets.", call. = FALSE)
+    }
+    pvalue <- rep(NA_real_, nrow(values))
     for (i in seq_len(nrow(values))) {
         pp <- as.numeric(values[i, ])
-        delete <- which(is.na(pp))
-        if (length(delete) > 0) pp <- pp[-delete]
+        keep <- !is.na(pp)
+        pp <- pp[keep]
+        if (!length(pp)) next
+        if (length(pp) == 1L) {
+            pvalue[i] <- pp
+            next
+        }
+        weights <- if (is.null(stoufferWeights)) NULL else stoufferWeights[keep]
         if (method == "fisher") pvalue[i] <- metap::sumlog(pp)$p
         if (method == "edgington") pvalue[i] <- metap::sump(pp)$p
-        if (method == "stouffer") pvalue[i] <- metap::sumz(pp, weights = stoufferWeights)
+        if (method == "stouffer") pvalue[i] <- metap::sumz(pp, weights = weights)$p
     }
     #names(pvalue) <- categorys
     p.adj <- p.adjust(pvalue, method=pAdjustMethod)
     qobj <- tryCatch(qvalue::qvalue(p=pvalue, lambda=0.05, pi0.method="bootstrap"),
         error=function(e) NULL)
     data.frame(ID = categorys, pvalue = pvalue,
-               p.adjust = p.adj, qvalue = qobj$qvalues)
+               p.adjust = p.adj, qvalue = if (is.null(qobj)) rep(NA_real_, length(pvalue)) else qobj$qvalues)
 }
 
 #' Combine multi-omics GSEA enrichment analysis results
@@ -319,7 +334,9 @@ combine_GSEA <- function(multiEm, method, stoufferWeights, pAdjustMethod,
     result$setSize     <- em[ID, "setSize"]
     result <- result[!is.na(result$pvalue), ]
     result <- result[result$pvalue < pvalueCutoff, ]
-    result <- result[result$qvalue < qvalueCutoff, ]
+    if (any(!is.na(result$qvalue))) {
+        result <- result[!is.na(result$qvalue) & result$qvalue < qvalueCutoff, , drop = FALSE]
+    }
     result <- result[order(result$pvalue), ]
     # The different part of each omic
     enrichmentScore <- vector2list(multiEm, "enrichmentScore", termID = result$ID)

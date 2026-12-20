@@ -1,15 +1,25 @@
 
 ##' @importFrom yulab.utils yread
+# KEGG permits at most three REST requests per second.
+.emp_kegg_read <- function(rest_url) {
+    Sys.sleep(0.35)
+    tryCatch(yulab.utils::yread(rest_url), error = function(e) {
+        stop("KEGG REST request failed: ", rest_url, "\n",
+             conditionMessage(e), call. = FALSE)
+    })
+}
+
 kegg_rest <- function(rest_url) {
-    `.` <- NULL
-    #info_output <- paste0('Reading KEGG annotation online: "', rest_url, '"...')
-    #EMP_message(info_output,color = 32,order = 1,show='message')
-    # content <- readLines(f)
-    content <- yread(rest_url)
-    content %<>% strsplit(., "\t") %>% do.call('rbind', .)
-    res <- data.frame(from=content[,1],
-                      to=content[,2])
-    return(res)
+    content <- .emp_kegg_read(rest_url)
+    content <- content[nzchar(content)]
+    fields <- strsplit(content, "\t", fixed = TRUE)
+    if (!length(fields) || any(lengths(fields) != 2L)) {
+        stop("KEGG REST returned no valid two-column data: ", rest_url,
+             call. = FALSE)
+    }
+    data.frame(from = vapply(fields, `[[`, character(1), 1L),
+               to = vapply(fields, `[[`, character(1), 2L),
+               stringsAsFactors = FALSE)
 }
 
 
@@ -26,7 +36,7 @@ humann_function_import <- function(file=NULL,data=NULL,type) {
     ref = kegg_rest("https://rest.kegg.jp/list/ko") %>%
   dplyr::rename(feature=from,Name = to)
   }else if (type == 'ec') {
-    ref = kegg_rest("https://rest.kegg.jp/list/ec") %>%
+    ref = kegg_rest("https://rest.kegg.jp/list/enzyme") %>%
   dplyr::rename(feature=from,Name = to)
   }
   colnames(temp)[1] <- 'feature'
@@ -340,12 +350,12 @@ EMP_function_import <- function(file=NULL,data=NULL,type,assay_name=NULL,humann_
       ref = kegg_rest("https://rest.kegg.jp/list/ko") %>%
     dplyr::rename(feature=from,Name = to)
     }else if (type == 'ec') {
-      ref = kegg_rest("https://rest.kegg.jp/list/ec") %>%
+      ref = kegg_rest("https://rest.kegg.jp/list/enzyme") %>%
     dplyr::rename(feature=from,Name = to)
     }
     colnames(temp)[1] <- 'feature'
 
-    if (any(duplicated(temp[,1]))) {
+    if (any(duplicated(data[,1]))) {
       stop("Duplicated ko or ec name, please check the data!")
     }
 
@@ -431,11 +441,7 @@ EMP_normal_import <- function(file=NULL,data=NULL,sampleID=NULL,dfmap=NULL,assay
     data[,sampleID][is.na(data[,sampleID])] <- 0
   }
 
-  if (length(sampleID) == 1) {
-    data <- data[data[,sampleID] != 0,] # rowSums not support array of one dimensions!
-  }else{
-    data <- data[rowSums(data[,sampleID]) != 0,] # filter away empty feature!
-  }  
+  data <- data[rowSums(data[,sampleID]) != 0,] # filter away empty feature!
   rownames(data) <- NULL # necessary!
   
   row_data <- data %>% dplyr::select(!all_of(!!sampleID))
