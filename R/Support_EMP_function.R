@@ -957,15 +957,6 @@ EMP_inject <- function(obj,value,value_name,affect_when_sample_changed=1,affect_
 }
 
 #' @importFrom stats as.formula
-#' @importFrom rstatix tukey_hsd
-#' @importFrom rstatix dunn_test
-#' @importFrom rstatix emmeans_test
-#' @importFrom rstatix t_test
-#' @importFrom rstatix wilcox_test
-#' @importFrom rstatix add_xy_position
-#' @importFrom rstatix add_significance
-#' @importFrom rstatix adjust_pvalue
-#' @importFrom rstatix sign_test
 #' @importFrom dplyr n_distinct
 .stat_test_single <-  function(data, 
                        estimate_group = NULL, 
@@ -1043,20 +1034,20 @@ EMP_inject <- function(obj,value,value_name,affect_when_sample_changed=1,affect_
         if (!is.null(comparisons)){
           stop(paste0("The parameter comparisons can not support ",method,'!'))
         }
-        tukey_hsd(formula=formula_obj,x=.,...) 
+        rstatix::tukey_hsd(formula=formula_obj,x=.,...) 
       } else if (method == "dunn.test") {
         if (!is.null(comparisons)){
           stop(paste0("The parameter comparisons can not support ",method,'!'))
         }        
-        dunn_test(formula=formula_obj,data=.,...)
+        rstatix::dunn_test(formula=formula_obj,data=.,...)
       } else if (method == "emmeans.test") {
-        emmeans_test(formula=formula_obj,data=.,ref.group=ref.group,comparisons=comparisons,...)
+        rstatix::emmeans_test(formula=formula_obj,data=.,ref.group=ref.group,comparisons=comparisons,...)
       } else if (method == "t.test") {
-        t_test(formula=formula_obj, paired = paired,data=.,ref.group=ref.group,comparisons=comparisons,...)
+        rstatix::t_test(formula=formula_obj, paired = paired,data=.,ref.group=ref.group,comparisons=comparisons,...)
       } else if (method == "wilcox.test") {
-        wilcox_test(formula=formula_obj, paired = paired,data=.,ref.group=ref.group,comparisons=comparisons,...)
+        rstatix::wilcox_test(formula=formula_obj, paired = paired,data=.,ref.group=ref.group,comparisons=comparisons,...)
       } else if (method == "sign.test") {
-        sign_test(formula=formula_obj,data=.,ref.group=ref.group,comparisons=comparisons,...)
+        rstatix::sign_test(formula=formula_obj,data=.,ref.group=ref.group,comparisons=comparisons,...)
       } else {
         stop("Not support: ", method)
       }
@@ -1090,12 +1081,12 @@ EMP_inject <- function(obj,value,value_name,affect_when_sample_changed=1,affect_
   } 
   
   stat_result <- stat_result %>%
-    adjust_pvalue(method = p.adjust) %>%
+    rstatix::adjust_pvalue(method = p.adjust) %>%
     dplyr::mutate(p = round(p,3),p.adj = round(p.adj,3)) %>%
-    add_significance("p") %>%
-    add_significance("p.adj") %>%
+    rstatix::add_significance("p") %>%
+    rstatix::add_significance("p.adj") %>%
     dplyr::relocate(p.signif,.before=p.adj.signif) %>%
-    add_xy_position(x = estimate_group) 
+    rstatix::add_xy_position(x = estimate_group) 
   
   return(stat_result)
 }
